@@ -1,4 +1,4 @@
-use super::{advance_time, GameMode, GameState};
+use super::{advance_time, handle_input, start_new_game, GameMode, GameState};
 use bevy::{
     input::touch::{TouchInput, TouchPhase},
     prelude::*,
@@ -11,7 +11,7 @@ pub struct MobilePlugin;
 impl Plugin for MobilePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_controls)
-            .add_systems(Update, read_touches.before(advance_time))
+            .add_systems(Update, read_touches.before(advance_time).before(handle_input))
             .add_systems(PostUpdate, (show_controls, highlight_buttons));
     }
 }
@@ -118,8 +118,7 @@ fn read_touches(
     mut keyboard: ResMut<ButtonInput<KeyCode>>,
     mut state: ResMut<GameState>,
 ) {
-    keyboard.release(KeyCode::Enter);
-    if focus.read().any(|event| !event.focused) {
+    if focus.read().last().is_some_and(|event| !event.focused) {
         fingers.clear();
         for control in CONTROLS {
             keyboard.release(control.key);
@@ -130,11 +129,27 @@ fn read_touches(
         touches.clear();
         return;
     }
+    if state.mode != GameMode::Playing {
+        fingers.clear();
+        for control in CONTROLS {
+            keyboard.release(control.key);
+        }
+        if touches.read().any(|event| event.phase == TouchPhase::Started) {
+            match state.mode {
+                GameMode::Menu | GameMode::Ended => start_new_game(&mut state),
+                GameMode::Paused => state.mode = GameMode::Playing,
+                GameMode::Playing => {}
+            }
+        }
+        // Consume the remainder of this tap so it cannot activate a game control.
+        touches.clear();
+        return;
+    }
+
     let Ok(window) = window.get_single() else { return };
     for event in touches.read() {
         let position = event.position;
         match event.phase {
-            TouchPhase::Started if state.mode != GameMode::Playing => keyboard.press(KeyCode::Enter),
             TouchPhase::Started => {
                 let x = 100. * position.x / window.width();
                 let y = 100. * position.y / window.height();
@@ -166,12 +181,6 @@ fn read_touches(
                     }
                 }
             }
-        }
-    }
-    if state.mode != GameMode::Playing {
-        fingers.clear();
-        for control in CONTROLS {
-            keyboard.release(control.key);
         }
     }
 }

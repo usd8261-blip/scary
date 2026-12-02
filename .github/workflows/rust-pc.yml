@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/rust-pc.yml'
       - 'rust-pc/**'
+      - '!rust-pc/src/mobile.rs'
   pull_request:
     branches: [main, master]
     paths:

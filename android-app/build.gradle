@@ -3,8 +3,12 @@ plugins {
 }
 
 def rustProject = rootProject.file('../rust-pc')
-def nativeOutput = layout.buildDirectory.dir('generated/rust/jniLibs')
 def androidAbis = ['arm64-v8a': 'aarch64-linux-android', 'x86_64': 'x86_64-linux-android']
+def arm64Only = providers.gradleProperty('arm64Only').map { it.toBoolean() }.getOrElse(false)
+if (arm64Only) {
+    androidAbis.remove('x86_64')
+}
+def nativeOutput = layout.buildDirectory.dir(arm64Only ? 'generated/rust/arm64' : 'generated/rust/jniLibs')
 
 android {
     namespace 'ru.doshesti.game'
@@ -38,8 +42,8 @@ tasks.register('buildRust', Exec) {
     outputs.dir(nativeOutput)
 
     def output = nativeOutput.get().asFile
-    commandLine 'cargo', 'ndk', '-t', 'arm64-v8a', '-t', 'x86_64',
-        '--platform', '24', '-o', output.absolutePath, 'build', '--locked', '--release', '--lib'
+    commandLine(['cargo', 'ndk'] + androidAbis.keySet().collectMany { ['-t', it] } +
+        ['--platform', '24', '-o', output.absolutePath, 'build', '--locked', '--release', '--lib'])
     doFirst {
         environment 'ANDROID_NDK_HOME', new File(android.sdkDirectory, "ndk/${android.ndkVersion}").absolutePath
     }

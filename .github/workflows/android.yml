@@ -42,11 +42,30 @@ jobs:
 
       - name: Set up Rust for Android
         run: |
-          rustup target add aarch64-linux-android x86_64-linux-android
-          cargo install cargo-ndk --locked
+          rustup target add aarch64-linux-android
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            rustup target add x86_64-linux-android
+          fi
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-pc
+          key: android-ndk28-cargo-ndk-4.1.2
+
+      - name: Install cargo-ndk
+        run: |
+          if ! cargo ndk --version | grep -q '4\.1\.2'; then
+            cargo install cargo-ndk --version 4.1.2 --locked
+          fi
 
       - name: Build APK
-        run: gradle -p android-app :assembleDebug --stacktrace
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gradle -p android-app :assembleDebug --stacktrace
+          else
+            gradle -p android-app :assembleDebug -Parm64Only=true --stacktrace
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
