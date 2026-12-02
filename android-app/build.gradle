@@ -15,8 +15,8 @@ android {
         applicationId 'ru.doshesti.game'
         minSdk 24
         targetSdk 35
-        versionCode 7
-        versionName '1.5.2'
+        versionCode 8
+        versionName '1.5.3'
     }
 
     buildTypes {
@@ -39,7 +39,7 @@ tasks.register('buildRust', Exec) {
 
     def output = nativeOutput.get().asFile
     commandLine 'cargo', 'ndk', '-t', 'arm64-v8a', '-t', 'x86_64',
-        '-p', '24', '-o', output.absolutePath, 'build', '--locked', '--release', '--lib'
+        '--platform', '24', '-o', output.absolutePath, 'build', '--locked', '--release', '--lib'
     doFirst {
         environment 'ANDROID_NDK_HOME', new File(android.sdkDirectory, "ndk/${android.ndkVersion}").absolutePath
     }
