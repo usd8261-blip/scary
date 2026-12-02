@@ -24,9 +24,9 @@
 
 ## Сборка и запуск на Android
 
-Нативная версия 1.5.0 использует общий код игры с ПК и собирается для Android 7.0+ (ARM64 и x86-64).
+Нативная версия использует общий код игры с ПК и собирается для Android 7.0+ (ARM64 и x86-64).
 
-Для сборки 1.5.0 нужны JDK 17, Gradle 8.9, Android SDK 35 и NDK 28.2.13676358.
+Для сборки нужны JDK 17, Gradle 8.9, Android SDK 35 и NDK 28.2.13676358.
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
