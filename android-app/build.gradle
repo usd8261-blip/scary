@@ -1,3 +1,64 @@
 plugins {
-    id 'com.android.application' version '8.5.2' apply false
+    id 'com.android.application' version '8.5.2'
 }
+
+def rustProject = rootProject.file('../rust-pc')
+def nativeOutput = layout.buildDirectory.dir('generated/rust/jniLibs')
+def androidAbis = ['arm64-v8a': 'aarch64-linux-android', 'x86_64': 'x86_64-linux-android']
+
+android {
+    namespace 'ru.doshesti.game'
+    compileSdk 35
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'ru.doshesti.game'
+        minSdk 24
+        targetSdk 35
+        versionCode 5
+        versionName '1.5.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    sourceSets.main.jniLibs.srcDir(nativeOutput)
+    sourceSets.main.assets.setSrcDirs([new File(rustProject, 'assets')])
+}
+
+tasks.register('buildRust', Exec) {
+    workingDir rustProject
+    inputs.files(fileTree(rustProject) {
+        include 'Cargo.toml', 'Cargo.lock', 'src/**', 'assets/**'
+    })
+    outputs.dir(nativeOutput)
+
+    def output = nativeOutput.get().asFile
+    commandLine 'cargo', 'ndk', '-t', 'arm64-v8a', '-t', 'x86_64',
+        '-p', '24', '-o', output.absolutePath, 'build', '--locked', '--release', '--lib'
+    doFirst {
+        environment 'ANDROID_NDK_HOME', new File(android.sdkDirectory, "ndk/${android.ndkVersion}").absolutePath
+    }
+    doLast {
+        def prebuilt = new File(android.sdkDirectory,
+            "ndk/${android.ndkVersion}/toolchains/llvm/prebuilt")
+        androidAbis.each { abi, triple ->
+            def runtime = prebuilt.listFiles()?.collect {
+                new File(it, "sysroot/usr/lib/${triple}/libc++_shared.so")
+            }?.find { it.isFile() }
+            if (runtime == null) {
+                throw new GradleException("Missing NDK C++ runtime for ${abi}")
+            }
+            copy {
+                from runtime
+                into new File(output, abi)
+            }
+        }
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn tasks.named('buildRust') }

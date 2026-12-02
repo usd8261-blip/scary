@@ -3,5 +3,8 @@ name = "do-shesti"
 version = "1.2.1"
 edition = "2021"
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [dependencies]
 bevy = { version = "0.14.2", features = ["wav", "jpeg"] }

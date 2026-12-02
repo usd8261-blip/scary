@@ -6,24 +6,11 @@
 
 ---
 
-## Скриншоты
-
-| Спальня (Комната 07) | Коридор и входная дверь |
-| :---: | :---: |
-| ![Спальня](screenshots/screenshot_bedroom.png) | ![Коридор](screenshots/screenshot_corridor.png) |
-
-| Кухня и столовая |
-| :---: |
-| ![Кухня](screenshots/screenshot_kitchen.png) |
-
----
-
 ## 📥 Скачать игру
 
 Последняя версия **1.4.1** доступна на [странице релизов GitHub](https://github.com/usd8261-blip/scary/releases/tag/v1.4.1):
 
 - 💻 **[Do-Shesti-1.4.1.exe](https://github.com/usd8261-blip/scary/releases/download/v1.4.1/Do-Shesti-1.4.1.exe)** — версия для Windows (Rust + Bevy). Самодостаточный EXE-файл, не требует установки.
-- 📱 **[Do-Shesti-Android-1.4.1.apk](https://github.com/usd8261-blip/scary/releases/download/v1.4.1/Do-Shesti-Android-1.4.1.apk)** — версия для Android (APK). Управление экранными кнопками и сенсорным обзором.
 
 ---
 
@@ -35,33 +22,19 @@
 
 Готовый EXE — самодостаточная Rust-сборка: шрифты и модель монстра встроены в исполняемый файл, отдельную папку `assets` скачивать не нужно. Версия предназначена для Windows 10/11 x64.
 
-## Запуск на Android
+## Сборка и запуск на Android
 
-1. Скачайте `Do-Shesti-Android-1.4.1.apk` со [страницы релиза](https://github.com/usd8261-blip/scary/releases/tag/v1.4.1).
-2. Откройте файл на телефоне и разрешите установку из этого источника, если Android запросит разрешение.
-3. После установки запустите игру через значок приложения.
+Нативная версия 1.5.0 использует общий код игры с ПК и собирается для Android 7.0+ (ARM64 и x86-64).
 
-Требуется Android 7.0 или новее с поддержкой WebGL. Управление выполняется экранными кнопками, обзор — движением пальца по игровому экрану.
+Для сборки 1.5.0 нужны JDK 17, Gradle 8.9, Android SDK 35 и NDK 28.2.13676358.
 
-## Запуск в браузере
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+cargo install cargo-ndk --locked
+gradle -p android-app :assembleDebug
+```
 
-1. Скачайте или клонируйте репозиторий:
-
-   ```bash
-   git clone https://github.com/usd8261-blip/scary.git
-   cd scary
-   ```
-
-2. Запустите локальный HTTP-сервер (например, с помощью Python):
-
-   ```bash
-   python -m http.server 8000
-   ```
-
-3. Откройте `http://localhost:8000` в современном браузере.
-4. Нажмите **«Начать ночь»**.
-
----
+APK появится в `android-app/build/outputs/apk/debug/android-app-debug.apk`. Gradle берёт ресурсы напрямую из `rust-pc/assets/`. Этот же APK собирает workflow **Android APK**.
 
 ## Сборка Rust-версии из исходников
 
@@ -117,5 +90,5 @@
 ## Технологии
 
 - **Rust PC**: движок [Bevy 0.14](https://bevyengine.org/), рендеринг PBR-материалов, встроенные ассеты, FSM искусственного интеллекта монстра и навигация A*.
-- **Web & Android**: HTML5, CSS3, JavaScript (ES modules) и [Three.js r170](https://threejs.org/). Android-версия работает через WebView в нативной обёртке.
-- Звуки синтезируются процедурно через Web Audio API в Web-версии и аудио-пайплайн Bevy в PC-версии.
+- **Android**: Rust и Bevy, общий код игры с ПК. Gradle упаковывает нативную библиотеку для `NativeActivity`.
+- Звуки синтезируются в Rust и воспроизводятся через Bevy на обеих платформах.

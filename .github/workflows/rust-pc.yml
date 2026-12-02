@@ -12,6 +12,7 @@ on:
       - '.github/workflows/rust-pc.yml'
       - 'rust-pc/**'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -41,4 +42,5 @@ jobs:
         with:
           name: do-shesti-windows
           path: rust-pc/target/release/do-shesti.exe
+          if-no-files-found: error
           retention-days: 14
