@@ -1,4 +1,4 @@
-use super::{advance_time, handle_input, start_new_game, GameMode, GameState};
+use super::{advance_time, handle_input, start_new_game, update_player, GameMode, GameState};
 use bevy::{
     input::touch::{TouchInput, TouchPhase},
     prelude::*,
@@ -10,9 +10,10 @@ pub struct MobilePlugin;
 
 impl Plugin for MobilePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup_controls)
-            .add_systems(Update, read_touches.before(advance_time).before(handle_input))
-            .add_systems(PostUpdate, (show_controls, highlight_buttons));
+        app.init_resource::<Joystick>()
+            .add_systems(Startup, setup_controls)
+            .add_systems(Update, read_touches.before(advance_time).before(handle_input).before(update_player))
+            .add_systems(PostUpdate, (show_controls, highlight_buttons, position_thumb));
     }
 }
 
@@ -26,11 +27,7 @@ struct Control {
 }
 
 const CONTROLS: &[Control] = &[
-    Control { key: KeyCode::KeyW, label: "↑", x: 12., y: 59., width: 9., height: 17. },
-    Control { key: KeyCode::KeyA, label: "←", x: 2., y: 78., width: 9., height: 17. },
-    Control { key: KeyCode::KeyS, label: "↓", x: 12., y: 78., width: 9., height: 17. },
-    Control { key: KeyCode::KeyD, label: "→", x: 22., y: 78., width: 9., height: 17. },
-    Control { key: KeyCode::ShiftLeft, label: "Бег", x: 2., y: 59., width: 9., height: 17. },
+    Control { key: KeyCode::ShiftLeft, label: "Бег", x: 2., y: 36., width: 12., height: 14. },
     Control { key: KeyCode::KeyE, label: "Действие", x: 80., y: 76., width: 18., height: 19. },
     Control { key: KeyCode::Space, label: "Дыхание", x: 64., y: 78., width: 15., height: 17. },
     Control { key: KeyCode::KeyF, label: "Свет", x: 84., y: 57., width: 14., height: 17. },
@@ -42,6 +39,40 @@ struct MobileControls;
 
 #[derive(Component)]
 struct MobileButton(KeyCode);
+
+const STICK_LEFT: f32 = 4.0;
+const STICK_BOTTOM: f32 = 13.0;
+const STICK_RADIUS: f32 = 17.0;
+const THUMB_RADIUS: f32 = 6.0;
+const STICK_TRAVEL: f32 = STICK_RADIUS - THUMB_RADIUS;
+
+#[derive(Resource, Default)]
+pub(super) struct Joystick {
+    finger: Option<u64>,
+    offset: Vec2,
+}
+
+impl Joystick {
+    pub(super) fn axis(&self) -> Vec2 {
+        let length = self.offset.length();
+        let strength = ((length - 0.15) / 0.85).clamp(0.0, 1.0);
+        Vec2::new(self.offset.x, -self.offset.y).normalize_or_zero() * strength
+    }
+
+    fn drag(&mut self, position: Vec2, center: Vec2, vh: f32) {
+        self.offset = ((position - center) / (STICK_TRAVEL * vh)).clamp_length_max(1.0);
+    }
+}
+
+#[derive(Component)]
+struct JoystickThumb;
+
+fn position_thumb(joystick: Res<Joystick>, mut thumbs: Query<&mut Style, With<JoystickThumb>>) {
+    for mut style in &mut thumbs {
+        style.left = Val::Vh(STICK_TRAVEL * (1.0 + joystick.offset.x));
+        style.top = Val::Vh(STICK_TRAVEL * (1.0 + joystick.offset.y));
+    }
+}
 
 fn setup_controls(mut commands: Commands, assets: Res<AssetServer>) {
     let font = assets.load(super::game_asset("fonts/consola.ttf"));
@@ -56,6 +87,38 @@ fn setup_controls(mut commands: Commands, assets: Res<AssetServer>) {
         z_index: ZIndex::Global(10),
         ..default()
     }, MobileControls)).with_children(|parent| {
+        parent.spawn((
+            NodeBundle {
+                style: Style {
+                    position_type: PositionType::Absolute,
+                    left: Val::Vh(STICK_LEFT),
+                    bottom: Val::Vh(STICK_BOTTOM),
+                    width: Val::Vh(STICK_RADIUS * 2.0),
+                    height: Val::Vh(STICK_RADIUS * 2.0),
+                    ..default()
+                },
+                background_color: Color::srgba(0.14, 0.20, 0.18, 0.70).into(),
+                ..default()
+            },
+            BorderRadius::MAX,
+        )).with_children(|base| {
+            base.spawn((
+                NodeBundle {
+                    style: Style {
+                        position_type: PositionType::Absolute,
+                        left: Val::Vh(STICK_TRAVEL),
+                        top: Val::Vh(STICK_TRAVEL),
+                        width: Val::Vh(THUMB_RADIUS * 2.0),
+                        height: Val::Vh(THUMB_RADIUS * 2.0),
+                        ..default()
+                    },
+                    background_color: Color::srgba(0.50, 0.66, 0.58, 0.88).into(),
+                    ..default()
+                },
+                BorderRadius::MAX,
+                JoystickThumb,
+            ));
+        });
         for control in CONTROLS {
             parent.spawn((NodeBundle {
                 style: Style {
@@ -117,8 +180,10 @@ fn read_touches(
     mut fingers: Local<HashMap<u64, Finger>>,
     mut keyboard: ResMut<ButtonInput<KeyCode>>,
     mut state: ResMut<GameState>,
+    mut joystick: ResMut<Joystick>,
 ) {
     if focus.read().last().is_some_and(|event| !event.focused) {
+        *joystick = Joystick::default();
         fingers.clear();
         for control in CONTROLS {
             keyboard.release(control.key);
@@ -130,6 +195,7 @@ fn read_touches(
         return;
     }
     if state.mode != GameMode::Playing {
+        *joystick = Joystick::default();
         fingers.clear();
         for control in CONTROLS {
             keyboard.release(control.key);
@@ -147,10 +213,17 @@ fn read_touches(
     }
 
     let Ok(window) = window.get_single() else { return };
+    let vh = window.height().max(1.0) / 100.0;
+    let stick_center = Vec2::new(STICK_LEFT + STICK_RADIUS, 100.0 - STICK_BOTTOM - STICK_RADIUS) * vh;
     for event in touches.read() {
         let position = event.position;
         match event.phase {
             TouchPhase::Started => {
+                if joystick.finger.is_none() && position.distance(stick_center) <= STICK_RADIUS * vh {
+                    joystick.finger = Some(event.id);
+                    joystick.drag(position, stick_center, vh);
+                    continue;
+                }
                 let x = 100. * position.x / window.width();
                 let y = 100. * position.y / window.height();
                 let control = CONTROLS.iter().find(|c| {
@@ -165,6 +238,10 @@ fn read_touches(
                 fingers.insert(event.id, finger);
             }
             TouchPhase::Moved => {
+                if joystick.finger == Some(event.id) {
+                    joystick.drag(position, stick_center, vh);
+                    continue;
+                }
                 if let Some(Finger::Look(previous)) = fingers.get_mut(&event.id) {
                     let delta = (position - *previous) / window.height().max(1.);
                     *previous = position;
@@ -175,6 +252,9 @@ fn read_touches(
                 }
             }
             TouchPhase::Ended | TouchPhase::Canceled => {
+                if joystick.finger == Some(event.id) {
+                    *joystick = Joystick::default();
+                }
                 if let Some(Finger::Button(key)) = fingers.remove(&event.id) {
                     if !fingers.values().any(|finger| matches!(finger, Finger::Button(other) if *other == key)) {
                         keyboard.release(key);

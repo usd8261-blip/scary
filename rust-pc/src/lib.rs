@@ -7,7 +7,7 @@ use bevy::{
     prelude::*,
 };
 
-const NIGHT_DURATION: f32 = 210.0;
+const NIGHT_DURATION: f32 = 300.0;
 const ROOM_MIN_X: f32 = -6.5;
 const ROOM_MAX_X: f32 = 20.5;
 const ROOM_MIN_Z: f32 = -10.5;
@@ -114,6 +114,8 @@ const PATROL_POINTS: [Vec3; 12] = [
 
 // Коридор от входа, затем спальня, кухня и кабинет.
 const PATROL_ROUTE: [usize; PATROL_POINTS.len()] = [4, 3, 5, 2, 1, 0, 7, 6, 8, 11, 10, 9];
+const SINK_TASK: usize = 4;
+const DINING_TABLE_TASK: usize = 6;
 
 const TASK_SPOTS: [TaskSpot; 10] = [
     TaskSpot {
@@ -151,8 +153,8 @@ const TASK_SPOTS: [TaskSpot; 10] = [
     TaskSpot {
         name: "помыть посуду",
         hint: "подойди к мойке",
-        position: Vec3::new(12.4, 0.0, -8.5),
-        look_at: Vec3::new(12.4, 1.0, -9.45),
+        position: Vec3::new(12.3, 0.0, -8.7),
+        look_at: Vec3::new(12.3, 1.18, -9.48),
         hold_seconds: 4.0,
         time_bonus: 14.0,
     },
@@ -160,7 +162,7 @@ const TASK_SPOTS: [TaskSpot; 10] = [
         name: "закрыть холодильник",
         hint: "подойди к холодильнику",
         position: Vec3::new(18.3, 0.0, -7.2),
-        look_at: Vec3::new(19.4, 1.3, -7.2),
+        look_at: Vec3::new(18.75, 1.3, -7.2),
         hold_seconds: 2.0,
         time_bonus: 10.0,
     },
@@ -168,7 +170,7 @@ const TASK_SPOTS: [TaskSpot; 10] = [
         name: "вытереть стол",
         hint: "подойди к обеденному столу",
         position: Vec3::new(14.2, 0.0, -3.0),
-        look_at: Vec3::new(14.2, 0.85, -4.0),
+        look_at: Vec3::new(14.2, 1.06, -4.0),
         hold_seconds: 3.0,
         time_bonus: 12.0,
     },
@@ -777,8 +779,8 @@ fn setup(
         )
         .with_style(Style {
             position_type: PositionType::Absolute,
-            bottom: Val::Px(18.0),
-            left: Val::Px(50.0),
+            bottom: if cfg!(target_os = "android") { Val::Percent(25.0) } else { Val::Px(18.0) },
+            left: if cfg!(target_os = "android") { Val::Percent(29.0) } else { Val::Px(50.0) },
             width: Val::Px(220.0),
             ..default()
         }),
@@ -895,7 +897,8 @@ fn setup(
             PbrBundle {
                 mesh: meshes.add(Cuboid::new(0.14, 0.14, 0.14)),
                 material: materials.add(StandardMaterial {
-                    emissive: Color::rgb(0.95, 0.78, 0.3).into(),
+                    base_color: Color::srgb(1.0, 0.76, 0.08),
+                    unlit: true,
                     ..default()
                 }),
                 transform: Transform::from_translation(spot.look_at),
@@ -917,8 +920,8 @@ fn setup(
         )
         .with_style(Style {
             position_type: PositionType::Absolute,
-            bottom: Val::Px(64.0),
-            left: Val::Px(50.0),
+            bottom: if cfg!(target_os = "android") { Val::Percent(25.0) } else { Val::Px(64.0) },
+            left: if cfg!(target_os = "android") { Val::Percent(29.0) } else { Val::Px(50.0) },
             width: Val::Px(300.0),
             ..default()
         }),
@@ -945,7 +948,7 @@ fn setup(
         .with_children(|parent| {
             parent.spawn(TextBundle::from_section(
                 if cfg!(target_os = "android") {
-                    "ДО ШЕСТИ\n\nПродержись до утра. Задания ускоряют ночь.\nСтрелки — движение. Проведи пальцем по сцене для обзора.\nУдерживай «Действие» у маркера, чтобы выполнить задание.\n\nКоснись экрана, чтобы начать ночь."
+                    "ДО ШЕСТИ\n\nПродержись до утра. Задания ускоряют ночь.\nДжойстик — движение. Проведи пальцем по сцене для обзора.\nУдерживай «Действие» у маркера, чтобы выполнить задание.\n\nКоснись экрана, чтобы начать ночь."
                 } else {
                     "ДО ШЕСТИ\n\nТы слышишь шаги за дверью. Оно войдёт.\nНе дай ему найти тебя и продержись до утра.\n\nWASD или стрелки — движение\nЗажми ЛКМ и двигай мышь — обзор\nShift — бег\nE — спрятаться / выйти, у точек с жёлтым маркером — задача\nF — фонарик (в том числе в укрытии, но свет выдаёт)\nПробел — задержать дыхание\nEsc или P — пауза\n\nЗадачи ускоряют ночь, но во время работы ты шумишь.\n\nНажми Enter, чтобы начать ночь"
                 },
@@ -1509,7 +1512,6 @@ fn handle_input(
             }
             if keyboard.just_pressed(KeyCode::KeyE) {
                 let near_task = state.player.hidden.is_none()
-                    && nearest_hide_spot(&state.player).is_none()
                     && nearest_task(&state.player, &state.tasks_done).is_some();
                 if !near_task {
                     interact(&mut state, &mut events);
@@ -1636,6 +1638,7 @@ fn nearest_hide_spot(player: &PlayerState) -> Option<usize> {
 fn update_player(
     time: Res<Time>,
     keyboard: Res<ButtonInput<KeyCode>>,
+    #[cfg(target_os = "android")] joystick: Res<mobile::Joystick>,
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     mut mouse_motion: EventReader<MouseMotion>,
     mut state: ResMut<GameState>,
@@ -1687,6 +1690,8 @@ fn update_player(
         + keyboard.pressed(KeyCode::ArrowRight) as i8 as f32
         - keyboard.pressed(KeyCode::ArrowLeft) as i8 as f32;
     let input = Vec2::new(horizontal, vertical);
+    #[cfg(target_os = "android")]
+    let input = input + joystick.axis();
     let moving = input.length_squared() > 0.0;
     state.player.moving = moving;
     state.player.sprinting = moving
@@ -1695,7 +1700,7 @@ fn update_player(
 
     if moving {
         state.player.bob += dt * if state.player.sprinting { 13.0 } else { 8.0 };
-        let normalized = input.normalize();
+        let normalized = input.clamp_length_max(1.0);
         let forward = Vec3::new(-state.player.yaw.sin(), 0.0, -state.player.yaw.cos());
         let right = Vec3::new(state.player.yaw.cos(), 0.0, -state.player.yaw.sin());
         let direction = forward * normalized.y + right * normalized.x;
@@ -1901,14 +1906,32 @@ fn update_monster(
 }
 
 fn nearest_task(player: &PlayerState, tasks_done: &[bool; 10]) -> Option<usize> {
+    let hide = nearest_hide_spot(player);
     let mut nearest = None;
     let mut nearest_distance = 1.35;
     for (index, spot) in TASK_SPOTS.iter().enumerate() {
         if tasks_done[index] {
             continue;
         }
-        let dist = distance_xz(player.position, spot.position);
-        if dist < nearest_distance {
+        if let Some(hide) = hide {
+            // The sink and the hiding place under the counter share a reach zone.
+            if index != SINK_TASK || distance_xz(player.position, spot.position)
+                > distance_xz(player.position, HIDE_SPOTS[hide].exit) + 0.4
+            {
+                continue;
+            }
+        }
+        let dist = if index == DINING_TABLE_TASK {
+            distance_xz(player.position, Vec3::new(
+                player.position.x.clamp(13.1, 15.3),
+                0.0,
+                player.position.z.clamp(-4.6, -3.4),
+            ))
+        } else {
+            distance_xz(player.position, spot.position)
+        };
+        let reach = if index == DINING_TABLE_TASK { 0.85 } else { 1.35 };
+        if dist < reach && dist < nearest_distance {
             nearest = Some(index);
             nearest_distance = dist;
         }
@@ -1928,17 +1951,16 @@ fn update_tasks(
         return;
     }
     let task = nearest_task(&state.player, &state.tasks_done);
-    state.active_task = if nearest_hide_spot(&state.player).is_some() {
-        None
-    } else {
-        task
-    };
+    if state.active_task != task {
+        state.task_progress = 0.0;
+    }
+    state.active_task = task;
     let Some(index) = task else {
         state.task_progress = 0.0;
         return;
     };
     let spot = TASK_SPOTS[index];
-    if state.active_task.is_some() && keyboard.pressed(KeyCode::KeyE) {
+    if keyboard.pressed(KeyCode::KeyE) {
         state.task_progress += time.delta_seconds() / spot.hold_seconds;
         state.player.noise = state.player.noise.max(45.0);
         if state.task_progress >= 1.0 {
@@ -2131,9 +2153,8 @@ fn move_monster(state: &mut GameState, target: Vec3, speed: f32, dt: f32) -> f32
         .map(|path_target| distance_xz(target, path_target) > 0.12)
         .unwrap_or(true);
     if state.monster.path.is_empty()
-        || state.monster.path_index >= state.monster.path.len()
         || target_moved
-        || state.monster.repath_timer <= 0.0
+        || (state.monster.mode == MonsterMode::Chase && state.monster.repath_timer <= 0.0)
     {
         state.monster.path = find_path(state.monster.position, target).unwrap_or_default();
         state.monster.path_index = 0;
@@ -2144,17 +2165,16 @@ fn move_monster(state: &mut GameState, target: Vec3, speed: f32, dt: f32) -> f32
     if let Some(point) = state.monster.path.get(state.monster.path_index) {
         waypoint = *point;
     }
-    while state.monster.path_index + 1 < state.monster.path.len()
+    while state.monster.path_index < state.monster.path.len()
         && distance_xz(state.monster.position, waypoint) < 0.18
     {
         state.monster.path_index += 1;
-        waypoint = state.monster.path[state.monster.path_index];
+        waypoint = state.monster.path.get(state.monster.path_index).copied().unwrap_or(target);
     }
     let delta = waypoint - state.monster.position;
     let flat = Vec2::new(delta.x, delta.z);
-    let waypoint_distance = flat.length().max(0.001);
     state.monster.facing = flat.y.atan2(flat.x);
-    let step = flat / waypoint_distance * speed * dt;
+    let step = flat.clamp_length_max(speed * dt);
     let before = state.monster.position;
     let radius = 0.34;
     let next_x = state.monster.position.x + step.x;
@@ -2525,12 +2545,15 @@ fn update_interaction_text(state: Res<GameState>, mut query: Query<&mut Text, Wi
             String::new()
         } else if state.player.hidden.is_some() {
             if close_to_hidden(&state) {
-                "Удерживай ПРОБЕЛ — не дыши".to_string()
+                if cfg!(target_os = "android") { "Удерживай «Дыхание»" } else { "Удерживай ПРОБЕЛ — не дыши" }.to_string()
             } else {
-                "E — выйти из укрытия".to_string()
+                if cfg!(target_os = "android") { "«Действие» — выйти из укрытия" } else { "E — выйти из укрытия" }.to_string()
             }
+        } else if nearest_task(&state.player, &state.tasks_done).is_some() {
+            String::new()
         } else if let Some(index) = nearest_hide_spot(&state.player) {
-            format!("E — спрятаться {}", HIDE_SPOTS[index].name)
+            let action = if cfg!(target_os = "android") { "«Действие»" } else { "E" };
+            format!("{action} — спрятаться {}", HIDE_SPOTS[index].name)
         } else if state.monster.mode == MonsterMode::Chase {
             "Беги или незаметно спрячься".to_string()
         } else {
@@ -2681,7 +2704,8 @@ fn update_task_text(state: Res<GameState>, mut query: Query<&mut Text, With<Task
             if state.task_progress > 0.0 {
                 format!("{} · {}%", spot.name, (state.task_progress * 100.0) as i32)
             } else {
-                format!("Зажми E — {}", spot.hint)
+                let action = if cfg!(target_os = "android") { "«Действие»" } else { "E" };
+                format!("{} · удерживай {action}", spot.hint)
             }
         } else {
             String::new()
