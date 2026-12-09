@@ -11,13 +11,18 @@ on:
     branches: [main, master]
   workflow_dispatch:
   workflow_call:
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: true
+      ANDROID_KEYSTORE_PASSWORD:
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -38,7 +43,7 @@ jobs:
       - name: Set up Android command line tools
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-35 ndk;28.2.13676358'
+          packages: 'platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358'
 
       - name: Set up Rust for Android
         run: |
@@ -59,18 +64,44 @@ jobs:
             cargo install cargo-ndk --version 4.1.2 --locked
           fi
 
-      - name: Build APK
+      - name: Build signed APK
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          DO_SHESTI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          test -n "$KEYSTORE_BASE64" && test -n "$DO_SHESTI_KEYSTORE_PASSWORD" || {
+            echo "::error::Persistent Android signing secrets are missing."
+            exit 1
+          }
+          umask 077
+          export DO_SHESTI_KEYSTORE_PATH="$RUNNER_TEMP/do-shesti.p12"
+          trap 'rm -f "$DO_SHESTI_KEYSTORE_PATH"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$DO_SHESTI_KEYSTORE_PATH"
+          unset KEYSTORE_BASE64
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            gradle -p android-app :assembleDebug --stacktrace
+            gradle --no-daemon -p android-app :assembleRelease --stacktrace
           else
-            gradle -p android-app :assembleDebug -Parm64Only=true --stacktrace
+            gradle --no-daemon -p android-app :assembleRelease -Parm64Only=true --stacktrace
           fi
+          mkdir -p android-app/build/ci
+          cp android-app/build/outputs/apk/release/android-app-release.apk android-app/build/ci/do-shesti.apk
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          certificate=$("$apksigner" verify --print-certs android-app/build/ci/do-shesti.apk)
+          printf '%s\n' "$certificate"
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: ceaaeb8ba63900010c7562d186ac4b49a3d9152bf6818de47c291a53275094fe' <<< "$certificate"
+
+      - name: Build pull request APK
+        if: github.event_name == 'pull_request'
+        run: |
+          gradle -p android-app :assembleDebug -Parm64Only=true --stacktrace
+          mkdir -p android-app/build/ci
+          cp android-app/build/outputs/apk/debug/android-app-debug.apk android-app/build/ci/do-shesti.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: do-shesti-android-debug
-          path: android-app/build/outputs/apk/debug/android-app-debug.apk
+          name: do-shesti-android
+          path: android-app/build/ci/do-shesti.apk
           if-no-files-found: error
           retention-days: 14

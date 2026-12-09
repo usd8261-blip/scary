@@ -12,6 +12,9 @@ jobs:
     uses: ./.github/workflows/rust-pc.yml
   android:
     uses: ./.github/workflows/android.yml
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
   release:
     needs: [windows, android]
     runs-on: ubuntu-latest
@@ -26,7 +29,7 @@ jobs:
         run: |
           version="${TAG#v}"
           mv do-shesti-windows/do-shesti.exe "Do-Shesti-$version.exe"
-          mv do-shesti-android-debug/android-app-debug.apk "Do-Shesti-Android-$version.apk"
+          mv do-shesti-android/do-shesti.apk "Do-Shesti-Android-$version.apk"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "До шести $version" --generate-notes \
             "Do-Shesti-$version.exe" "Do-Shesti-Android-$version.apk"

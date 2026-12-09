@@ -20,8 +20,8 @@ Android использует нативный запуск. JDK нужен то�
 ## Сборка и публикация
 
 - **Windows.** Из корня репозитория запустить `cargo run --release --manifest-path rust-pc/Cargo.toml`. Готовый EXE находится в `rust-pc/target/release/do-shesti.exe`.
-- **Android.** Требования и установка инструментов описаны в [README.md](README.md). Команда `gradle -p android-app :assembleDebug` собирает APK для ARM64 и x86‑64. Флаг `-Parm64Only=true` оставляет только ARM64. APK находится в `android-app/build/outputs/apk/debug/android-app-debug.apk` и подписан отладочным ключом.
-- **GitHub Actions.** Обычная сборка Android создаёт артефакт ARM64. Тег вида `v*` запускает `release.yml`. Он собирает Windows и Android для обеих архитектур APK, затем прикрепляет EXE и APK к GitHub Release, если обе сборки успешны.
+- **Android.** Требования и установка инструментов описаны в [README.md](README.md). Команда `gradle -p android-app :assembleDebug` собирает локальный APK с отладочной подписью. Флаг `-Parm64Only=true` оставляет только ARM64.
+- **GitHub Actions.** Сборки основной ветки и релизов используют один постоянный ключ из секретов `ANDROID_KEYSTORE_BASE64` и `ANDROID_KEYSTORE_PASSWORD`. Проверки pull request используют отладочную подпись. Обычная сборка основной ветки создаёт APK для ARM64, а тег `v*` запускает выпуск EXE и APK для ARM64 и x86‑64 в одном GitHub Release.
 - **Исправление запуска на Android.** Готовый APK для ARM64 опубликован в [отдельном релизе](https://github.com/usd8261-blip/scary/releases/tag/android-1.5.3-startup-fix).
 
 ## Игровые системы

@@ -9,6 +9,8 @@ if (arm64Only) {
     androidAbis.remove('x86_64')
 }
 def nativeOutput = layout.buildDirectory.dir(arm64Only ? 'generated/rust/arm64' : 'generated/rust/jniLibs')
+def signingKeystore = providers.environmentVariable('DO_SHESTI_KEYSTORE_PATH')
+def signingPassword = providers.environmentVariable('DO_SHESTI_KEYSTORE_PASSWORD')
 
 android {
     namespace 'ru.doshesti.game'
@@ -19,12 +21,25 @@ android {
         applicationId 'ru.doshesti.game'
         minSdk 24
         targetSdk 35
-        versionCode 9
-        versionName '1.5.4'
+        versionCode 10
+        versionName '1.5.5'
+    }
+
+    signingConfigs {
+        stable {
+            if (signingKeystore.isPresent() && signingPassword.isPresent()) {
+                storeFile file(signingKeystore.get())
+                storeType 'PKCS12'
+                storePassword signingPassword.get()
+                keyAlias 'do-shesti'
+                keyPassword signingPassword.get()
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig signingConfigs.stable
             minifyEnabled false
             shrinkResources false
         }
