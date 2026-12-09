@@ -87,7 +87,7 @@ fn setup_controls(mut commands: Commands, assets: Res<AssetServer>) {
         z_index: ZIndex::Global(10),
         ..default()
     }, MobileControls)).with_children(|parent| {
-        parent.spawn((
+        parent.spawn(
             NodeBundle {
                 style: Style {
                     position_type: PositionType::Absolute,
@@ -98,10 +98,10 @@ fn setup_controls(mut commands: Commands, assets: Res<AssetServer>) {
                     ..default()
                 },
                 background_color: Color::srgba(0.14, 0.20, 0.18, 0.70).into(),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
-            BorderRadius::MAX,
-        )).with_children(|base| {
+        ).with_children(|base| {
             base.spawn((
                 NodeBundle {
                     style: Style {
@@ -113,9 +113,9 @@ fn setup_controls(mut commands: Commands, assets: Res<AssetServer>) {
                         ..default()
                     },
                     background_color: Color::srgba(0.50, 0.66, 0.58, 0.88).into(),
+                    border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                BorderRadius::MAX,
                 JoystickThumb,
             ));
         });
