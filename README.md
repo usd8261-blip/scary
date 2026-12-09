@@ -14,16 +14,18 @@
 
 ## 📥 Скачать игру
 
-Версия **1.5.4** доступна в [одном релизе на GitHub](https://github.com/usd8261-blip/scary/releases/tag/v1.5.4).
+Версия **1.5.5** доступна в [одном релизе на GitHub](https://github.com/usd8261-blip/scary/releases/tag/v1.5.5). В ней исправлен вылет Android при запуске.
 
-- [Скачать EXE для Windows](https://github.com/usd8261-blip/scary/releases/download/v1.5.4/Do-Shesti-1.5.4.exe)
-- [Скачать APK для Android (ARM64 и x86‑64)](https://github.com/usd8261-blip/scary/releases/download/v1.5.4/Do-Shesti-Android-1.5.4.apk)
+- [Скачать EXE для Windows](https://github.com/usd8261-blip/scary/releases/download/v1.5.5/Do-Shesti-1.5.5.exe)
+- [Скачать APK для Android (ARM64 и x86‑64)](https://github.com/usd8261-blip/scary/releases/download/v1.5.5/Do-Shesti-Android-1.5.5.apk)
+
+Android-релизы начиная с 1.5.5 подписываются постоянным ключом. Для перехода с прежней сборки с отладочной подписью требуется один раз удалить старое приложение. При удалении стираются его локальные данные.
 
 ---
 
 ## Запуск на Windows
 
-1. Скачайте `Do-Shesti-1.5.4.exe` по ссылке выше.
+1. Скачайте `Do-Shesti-1.5.5.exe` по ссылке выше.
 2. Запустите файл двойным щелчком — установка не требуется.
 3. Дождитесь загрузки 3D-сцены и начните ночь.
 
@@ -41,7 +43,7 @@ cargo install cargo-ndk --locked
 gradle -p android-app :assembleDebug
 ```
 
-APK появится в `android-app/build/outputs/apk/debug/android-app-debug.apk`. Gradle берёт ресурсы напрямую из `rust-pc/assets/`. Этот же APK собирает workflow **Android APK**.
+Отладочный APK появится в `android-app/build/outputs/apk/debug/android-app-debug.apk`. Gradle берёт ресурсы напрямую из `rust-pc/assets/`. Сборка в основной ветке GitHub подписывается тем же ключом, что и APK из релиза.
 
 ## Сборка Rust-версии из исходников
 
